@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CCTV Control Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="dashboard">
+
+    <!-- ============================================================ TOPBAR -->
+    <div class="topbar">
+        <div class="topbar-left">
+            <div class="logo-icon">📡</div>
+            <div>
+                <div class="topbar-title">SMART CCTV</div>
+                <div class="topbar-sub">REMOTE CONTROL SYSTEM</div>
+            </div>
+        </div>
+        <div class="topbar-right">
+            <div class="clock" id="clock">--:--:--</div>
+            <div class="status-pill" id="systemStatus">● SYSTEM ONLINE</div>
+        </div>
+    </div>
+
+    <!-- ============================================================ PIPELINE CONFIG -->
+    <div class="config-bar card">
+        <div class="config-bar-title">⚙️ Pipeline Configuration</div>
+        <div class="config-row">
+
+            <div class="config-group">
+                <label>Resolution</label>
+                <select id="resolution">
+                    <option value="1920x1080">1920 × 1080 &nbsp;(Full HD)</option>
+                    <option value="1280x720">1280 × 720 &nbsp;(HD)</option>
+                    <option value="640x480">640 × 480 &nbsp;(SD)</option>
+                </select>
+            </div>
+
+            <div class="config-group">
+                <label>Target Bitrate (Mbps)</label>
+                <div class="bitrate-row">
+                    <input type="range" id="bitrateSlider" min="1" max="20" value="5"
+                        oninput="syncBitrate(this.value)">
+                    <input type="number" id="bitrate" value="5" min="1" max="20"
+                        oninput="syncBitrateFromNum(this.value)">
+                </div>
+            </div>
+
+            <div class="config-group">
+                <label>Codec</label>
+                <div class="codec-buttons">
+                    <button type="button" class="codec-btn active" id="h264Btn"
+                        onclick="selectCodec('h264')">H.264</button>
+                    <button type="button" class="codec-btn" id="h265Btn"
+                        onclick="selectCodec('h265')">H.265</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ============================================================ MAIN GRID -->
+    <div class="grid">
+
+        <!-- CAMERA SETUP -->
+        <div class="card">
+            <div class="card-icon">📷</div>
+            <h2>Camera Setup</h2>
+            <p>Initialize MIPI camera pipeline and media-ctl hardware links.</p>
+            <div class="btn-row">
+                <button class="btn green" onclick="cameraSetup()">▶ Run Setup</button>
+            </div>
+        </div>
+
+        <!-- MEDIAMTX -->
+        <div class="card">
+            <div class="card-icon">🌐</div>
+            <h2>MediaMTX Server</h2>
+            <p>Start or stop the RTSP/HLS streaming relay server.</p>
+            <div class="btn-row">
+                <button class="btn green" onclick="startMediaMTX()">▶ Start</button>
+                <button class="btn red"   onclick="stopMediaMTX()">■ Stop</button>
+            </div>
+        </div>
+
+        <!-- LIVE STREAM -->
+        <div class="card">
+            <div class="card-icon">📡</div>
+            <h2>Live Stream</h2>
+            <p>Push GStreamer pipeline to MediaMTX using selected config.</p>
+            <div class="btn-row">
+                <button class="btn green" onclick="startStream()">▶ Start</button>
+                <button class="btn red"   onclick="stopStream()">■ Stop</button>
+            </div>
+        </div>
+
+        <!-- RECORDING -->
+        <div class="card">
+            <div class="card-icon">🎥</div>
+            <h2>Recording</h2>
+            <p>Save encoded video directly to <code>/opt/cctv/recordings/</code>.</p>
+            <div class="btn-row">
+                <button class="btn green" onclick="startRecord()">▶ Start</button>
+                <button class="btn red"   onclick="stopRecord()">■ Stop</button>
+            </div>
+        </div>
+
+        <!-- STREAM + RECORD -->
+        <div class="card">
+            <div class="card-icon">⚡</div>
+            <h2>Stream + Record</h2>
+            <p>Simultaneously stream and record via GStreamer <code>tee</code> pipeline.</p>
+            <div class="btn-row">
+                <button class="btn green" onclick="startStreamRecord()">▶ Start</button>
+                <button class="btn red"   onclick="stopStreamRecord()">■ Stop</button>
+            </div>
+        </div>
+
+        <!-- SYSTEM STATUS -->
+        <div class="card">
+            <div class="card-icon">📊</div>
+            <h2>System Status</h2>
+            <div id="statusGrid" class="status-grid"></div>
+        </div>
+
+        <!-- ======================================================= SCHEDULED RECORDING -->
+        <div class="card wide-card sched-card">
+            <div class="sched-card-header">
+                <div class="sched-card-title">
+                    <div class="card-icon">🗓️</div>
+                    <h2>Scheduled Recording</h2>
+                </div>
+                <div class="sched-badge" id="schedBadge" style="display:none">
+                    <span id="schedBadgeCount">0</span> active
+                </div>
+            </div>
+
+            <p>Set a future start time and recording duration. Uses the Pipeline Configuration above.</p>
+
+            <!-- FORM ROW -->
+            <div class="sched-form-row">
+
+                <div class="config-group">
+                    <label>Start Date &amp; Time</label>
+                    <input type="datetime-local" id="schedDateTime" class="sched-input">
+                </div>
+
+                <div class="config-group">
+                    <label>Duration</label>
+                    <div class="duration-row">
+                        <input type="number" id="schedHours"   value="0"  min="0" max="23">
+                        <span class="dur-sep">h</span>
+                        <input type="number" id="schedMinutes" value="30" min="0" max="59">
+                        <span class="dur-sep">m</span>
+                        <input type="number" id="schedSeconds" value="0"  min="0" max="59">
+                        <span class="dur-sep">s</span>
+                    </div>
+                </div>
+
+                <div class="config-group sched-action-group">
+                    <label>&nbsp;</label>
+                    <button class="btn green" onclick="addSchedule()">
+                        ＋ &nbsp;Schedule Recording
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- JOB LIST HEADER -->
+            <div class="sched-list-header">
+                <span>Scheduled Jobs</span>
+                <button class="btn gray sm" onclick="clearDoneSchedules()">
+                    ✕ Clear Completed
+                </button>
+            </div>
+
+            <!-- JOB LIST -->
+            <div id="schedList" class="sched-list">
+                <div class="sched-empty">No scheduled recordings.</div>
+            </div>
+
+        </div><!-- end sched-card -->
+
+        <!-- ======================================================= LIVE STREAM VIEWER -->
+        <div class="card wide-card stream-card">
+            <div class="stream-header">
+                <div class="stream-header-left">
+                    <div class="card-icon">🖥️</div>
+                    <h2>Live Stream Viewer</h2>
+                </div>
+                <div class="stream-header-right">
+                    <span class="rec-dot" id="recDot"></span>
+                    <span id="streamStatusLabel">OFFLINE</span>
+                    <a id="streamLink" href="#" target="_blank" class="ext-link">↗ Open Full</a>
+                </div>
+            </div>
+
+            <div class="stream-viewport">
+                <div class="stream-placeholder" id="streamPlaceholder">
+                    <div class="placeholder-icon">📷</div>
+                    <div>Start streaming to view live feed</div>
+                    <div class="placeholder-sub">Stream &amp; MediaMTX must be running</div>
+                </div>
+                <iframe id="streamFrame" src="" allowfullscreen style="display:none;"></iframe>
+            </div>
+
+            <div class="stream-footer">
+                <button class="btn green sm" onclick="loadStreamFrame()">⟳ Load / Refresh</button>
+                <button class="btn gray sm"  onclick="clearStreamFrame()">✕ Unload</button>
+                <span class="stream-url-label" id="streamUrlLabel"></span>
+            </div>
+        </div>
+
+    </div><!-- end .grid -->
+</div><!-- end .dashboard -->
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
